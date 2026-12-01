@@ -7,7 +7,7 @@
 // skipped (rebuilding runs their clean script and breaks dependants) and
 // every success is appended to it.
 // PREDICTABLE_SHIM: directory holding a `node` wrapper that adds
-// --predictable. A failed build is retried once with it first on PATH, to
+// --predictable --max-opt=0. A failed build is retried once with it first on PATH, to
 // tell a V8 crash on riscv64 apart from a real build error.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
@@ -47,13 +47,13 @@ for (const name of order) {
   const start = Date.now()
   let status = build(location)
   let how = ''
-  // RETRIES: attempts under --predictable after a failure (default 1). On riscv64 the
+  // RETRIES: attempts under the retry shim after a failure (default 1). On riscv64 the
   // failures are Node heap corruption, not build errors, and the outputs are verified
   // against a QEMU build afterwards, so retrying is safe.
   const retries = Number(process.env.RETRIES ?? 1)
   for (let i = 1; status !== 0 && shim !== undefined && i <= retries; i++) {
     status = build(location, { ...process.env, PATH: `${shim}:${process.env.PATH}` })
-    how = status === 0 ? ` [only with --predictable, attempt ${i}]` : ` [also with --predictable x${i}]`
+    how = status === 0 ? ` [only with the retry shim, attempt ${i}]` : ` [also with the retry shim x${i}]`
   }
   const secs = Math.round((Date.now() - start) / 1000)
   console.log(`BUILD ${status === 0 ? 'ok  ' : 'FAIL'} ${name} (${secs}s)${how}`)
