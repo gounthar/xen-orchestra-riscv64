@@ -4,10 +4,11 @@
 # XO 6 (vite only: its vue-tsc type-check runs in the QEMU build and emits no
 # files), then require the outputs to match the QEMU build byte for byte. Node on riscv64 has
 # a heap-corruption bug on real hardware, so a native build that finishes is not trusted on
-# its own. Failed builds are simply retried (see below).
-# Usage: native-build.sh <bindings-dir> <logs-dir> <qemu-manifest>
+# its own. Failed builds are simply retried (see below), and partial.sh keeps what a failed
+# job did build for the next attempt.
+# Usage: native-build.sh <bindings-dir> <logs-dir> <qemu-manifest> [<partial-dir>]
 set -euo pipefail
-bindings=$(realpath "$1"); logs=$(realpath -m "$2"); ref=$(realpath "$3"); mkdir -p "$logs"
+bindings=$(realpath "$1"); logs=$(realpath -m "$2"); ref=$(realpath "$3"); partial=${4:-}; mkdir -p "$logs"
 ci=$(dirname "$(realpath "$0")")
 # A failed build is retried with plain node, up to RETRIES times. Flags did not help on the
 # RISE runner: --predictable alone failed 4/4 retries per job (run 46582933510), and with
@@ -22,9 +23,20 @@ install() { CXXFLAGS=-DLEVELDB_ATOMIC_PRESENT /usr/bin/time -v yarn 2>&1 | tee -
 install || install || { echo "install failed twice, last try"; install; }
 "$ci/install-bindings.sh" . "$bindings" | tee "$logs/bindings.log"
 "$ci/patch-node-modules.sh" | tee -a "$logs/bindings.log"
-/usr/bin/time -v node "$ci/build-deps.mjs" xo-server @vates/fuse-vhd xo-lib $("$ci/plugins.sh") 2>&1 | tee "$logs/server.log" | grep '^BUILD\|Elapsed'
+# Workspaces kept by an earlier attempt of this job (partial.sh save) are restored and skipped.
+[ -z "$partial" ] || "$ci/partial.sh" restore "$partial" "$BUILT_LIST"
+# A failed dependency no longer stops the job before XO 6: whatever builds is kept for the
+# next attempt, so each attempt gets as far as it can.
+deps=0
+/usr/bin/time -v node "$ci/build-deps.mjs" xo-server @vates/fuse-vhd xo-lib $("$ci/plugins.sh") 2>&1 | tee "$logs/server.log" | grep '^BUILD\|Elapsed' || deps=$?
 xo6() { ( cd @xen-orchestra/web && /usr/bin/time -v yarn run build-only ) 2>&1 | tee -a "$logs/xo6.log" | tail -3; }
-xo6 || { for i in $(seq "$RETRIES"); do echo "XO 6 build failed, retry $i"; xo6 && break; [ "$i" = "$RETRIES" ] && exit 1; done; }
+if grep -qx '@xen-orchestra/web' "$BUILT_LIST" 2>/dev/null; then
+  echo "XO 6 kept from an earlier attempt"
+else
+  xo6 || { for i in $(seq "$RETRIES"); do echo "XO 6 build failed, retry $i"; xo6 && break; [ "$i" = "$RETRIES" ] && exit 1; done; }
+  echo '@xen-orchestra/web' >> "$BUILT_LIST"
+fi
+if [ "$deps" != 0 ]; then echo "xo-server or a dependency failed to build, see server.log"; exit 1; fi
 "$ci/manifest.sh" > "$logs/native.sha256"
 if cmp -s "$ref" "$logs/native.sha256"; then
   echo "native build matches the QEMU build: $(wc -l < "$ref") files"
