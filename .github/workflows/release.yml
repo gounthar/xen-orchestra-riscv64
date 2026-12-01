@@ -11,7 +11,9 @@ name: riscv64 release
 #             xo-web crashes V8 on native riscv64 hardware, so XO 5 comes from here.
 #   native    riscv64 hardware: xo-server and XO 6 again; must match the QEMU manifest
 #             byte for byte (Node's riscv64 heap corruption can fail silently); then
-#             assemble, test, release, and delete releases older than 90 days.
+#             assemble, package and smoke-test, with a read-only token.
+#   publish   x86, contents: write: release the tarball native built, and delete
+#             releases older than 90 days.
 #             Runs on a self-hosted BPI-F3 (label xo-native) by default. The RISE runner
 #             (ubuntu-24.04-riscv) is the fallback: native-runner=rise on a manual run,
 #             or the repository variable NATIVE_RUNNER=rise for scheduled runs too.
@@ -164,8 +166,10 @@ jobs:
     # and passed 12 of 12 on a BPI-F3 with the same Node 22.23.3 and XO commit.
     runs-on: ${{ (inputs.native-runner || vars.NATIVE_RUNNER || 'f3') == 'rise' && 'ubuntu-24.04-riscv' || fromJSON('["self-hosted", "riscv64", "xo-native"]') }}
     timeout-minutes: 300
+    # Read-only: the build runs upstream's yarn install and build scripts, on a machine
+    # that persists when self-hosted. Publishing is the publish job's, with the token.
     permissions:
-      contents: write
+      contents: read
     env:
       VERSION: ${{ needs.detect.outputs.version }}
       SHA: ${{ needs.detect.outputs.sha }}
@@ -259,6 +263,35 @@ jobs:
           ls -l "$name".tar.zst*
       - name: Start the packaged tree and log in
         run: SMOKE_LOG="$GITHUB_WORKSPACE/logs/xo-server-smoke.log" ci/scripts/smoke-test.sh "xen-orchestra-$VERSION-linux-riscv64.tar.zst"
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: release
+          path: xen-orchestra-${{ needs.detect.outputs.version }}-linux-riscv64.tar.zst*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@v7.0.1
+        with:
+          name: logs-native
+          path: logs
+
+  publish:
+    needs: [detect, native]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.detect.outputs.version }}
+      SHA: ${{ needs.detect.outputs.sha }}
+      TAG: ${{ needs.detect.outputs.tag }}
+      REF: ${{ needs.detect.outputs.ref }}
+    steps:
+      - uses: actions/download-artifact@v8.0.1
+        with:
+          name: release
+      - name: Check the tarball against its checksum
+        run: sha256sum -c "xen-orchestra-$VERSION-linux-riscv64.tar.zst.sha256"
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -311,8 +344,3 @@ jobs:
               gh release delete "$tag" -R "$GITHUB_REPOSITORY" -y --cleanup-tag
             fi
           done
-      - if: always()
-        uses: actions/upload-artifact@v7.0.1
-        with:
-          name: logs-native
-          path: logs
