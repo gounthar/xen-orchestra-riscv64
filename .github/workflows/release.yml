@@ -284,12 +284,17 @@ jobs:
             fi
           done
       - name: Keep what was built for a re-run
+        id: save
         if: failure()
         run: |
-          # The Package step renames src, so a later failure has nothing left to save.
-          [ -d src ] || { echo "src was already packaged, nothing to keep"; exit 0; }
-          cd src && ../ci/scripts/partial.sh save ../qemu-manifest/qemu.sha256 ../logs/built-workspaces ../partial-out
-      - if: failure()
+          # The Package step renames src; a failure after it (smoke test, release) still
+          # has the whole built tree under the new name.
+          tree=src
+          [ -d "$tree" ] || tree=xen-orchestra-$VERSION-linux-riscv64
+          [ -d "$tree" ] || { echo "no source tree left, nothing to keep"; exit 0; }
+          cd "$tree" && ../ci/scripts/partial.sh save ../qemu-manifest/qemu.sha256 ../logs/built-workspaces ../partial-out
+      # Only a complete save may replace the artifact an earlier attempt left.
+      - if: failure() && steps.save.outcome == 'success'
         uses: actions/upload-artifact@v7.0.1
         with:
           name: native-partial

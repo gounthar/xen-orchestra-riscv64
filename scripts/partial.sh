@@ -24,6 +24,16 @@ save() {
     echo "partial: nothing was built, nothing to keep"
     return 0
   fi
+  # Enumerate first: a failure here must stop the save (set -e), not leave an empty
+  # artifact that replaces a good one from an earlier attempt.
+  local pairs
+  pairs=$(node -e '
+    const { execFileSync } = require("node:child_process")
+    const raw = execFileSync("yarn", ["--silent", "workspaces", "info", "--json"], { encoding: "utf8" })
+    const info = JSON.parse(raw.slice(raw.indexOf("{")))
+    const names = require("node:fs").readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean)
+    for (const n of new Set(names)) if (info[n]) console.log(n + "\t" + info[n].location)
+  ' "$(realpath "$list")")
   : >"$out/built-workspaces"
   : >"$out/files"
   while IFS=$'\t' read -r name loc; do
@@ -38,13 +48,14 @@ save() {
     else
       echo "partial: drop $name (dist/ does not match the QEMU build)"
     fi
-  done < <(node -e '
-    const { execFileSync } = require("node:child_process")
-    const raw = execFileSync("yarn", ["--silent", "workspaces", "info", "--json"], { encoding: "utf8" })
-    const info = JSON.parse(raw.slice(raw.indexOf("{")))
-    const names = require("node:fs").readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean)
-    for (const n of new Set(names)) if (info[n]) console.log(n + "\t" + info[n].location)
-  ' "$(realpath "$list")")
+  done <<<"$pairs"
+  if [ ! -s "$out/built-workspaces" ]; then
+    # Nothing worth keeping: leave no files, so the upload is skipped and an earlier
+    # attempt's artifact stays.
+    rm -f "$out/built-workspaces" "$out/files"
+    echo "partial: nothing matched, nothing to keep"
+    return 0
+  fi
   tar --null -T "$out/files" -czf "$out/outputs.tar.gz"
   rm "$out/files"
   echo "partial: kept $(wc -l <"$out/built-workspaces") workspace(s), $(du -h "$out/outputs.tar.gz" | cut -f1)"
