@@ -36,6 +36,10 @@ Riscv64-specific build settings: `CXXFLAGS=-DLEVELDB_ATOMIC_PRESENT` (leveldb 1.
 no riscv64 AtomicPointer), `libfuse-dev` for fuse-native, and up to eight plain
 retries for builds that hit V8 crashes (V8 flags and other Node lines did not help).
 
+If the native job still fails, it keeps every workspace that did build and matches the QEMU build
+(artifact `native-partial`, 7 days). "Re-run failed jobs" restores those and builds only the rest, so
+retries add up across attempts. The full comparison with the QEMU build still runs at the end.
+
 The native job moved from the RISE runner to a BPI-F3 because Node crashes far more often on the
 RISE machines: tsc on xo-server-openmetrics failed 12 of 12 times there and passed 12 of 12 on the
 F3, same Node and XO commit. To go back, run the workflow with `native-runner: rise`, or set the
