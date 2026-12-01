@@ -33,8 +33,8 @@ nonsense errors, and nothing guarantees a build that finishes is correct. The sa
 always completed, and the outputs are reproducible, so the QEMU build is the reference.
 
 Riscv64-specific build settings: `CXXFLAGS=-DLEVELDB_ATOMIC_PRESENT` (leveldb 1.20 in leveldown has
-no riscv64 AtomicPointer), `libfuse-dev` for fuse-native, and a single retry under
-`node --predictable` for workspace builds that hit V8 crashes.
+no riscv64 AtomicPointer), `libfuse-dev` for fuse-native, and up to eight plain
+retries for builds that hit V8 crashes (V8 flags and other Node lines did not help).
 
 ## Known issue: Node.js on riscv64 hardware
 
