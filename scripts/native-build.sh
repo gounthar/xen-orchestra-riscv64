@@ -4,17 +4,21 @@
 # XO 6 (vite only: its vue-tsc type-check runs in the QEMU build and emits no
 # files), then require the outputs to match the QEMU build byte for byte. Node on riscv64 has
 # a heap-corruption bug on real hardware, so a native build that finishes is not trusted on
-# its own. Failed workspace builds are retried once under --predictable.
+# its own. Failed builds are retried under --predictable --max-opt=0 (see below).
 # Usage: native-build.sh <bindings-dir> <logs-dir> <qemu-manifest>
 set -euo pipefail
 bindings=$(realpath "$1"); logs=$(realpath -m "$2"); ref=$(realpath "$3"); mkdir -p "$logs"
 ci=$(dirname "$(realpath "$0")")
-# --predictable wrapper as a copy of the Node directory: yarn 1 prepends dirname(execPath)
+# Retry wrapper as a copy of the Node directory: yarn 1 prepends dirname(execPath)
 # to PATH, so a lone `node` shim elsewhere on PATH is bypassed; here execPath's own dir holds it.
 real=$(dirname "$(dirname "$(command -v node)")")
 pred=$RUNNER_TEMP/node-predictable
 cp -a "$real" "$pred"; mv "$pred/bin/node" "$pred/bin/node-real"
-printf '#!/bin/sh\nexec "$(dirname "$0")/node-real" --predictable "$@"\n' > "$pred/bin/node"
+# --max-opt=0 caps V8 at its lowest tier. On the RISE runner (run 46627656508, tsc on
+# @vates/iscsi, Node 22.23.3) it crashed 0/6 against 2/6 with no flag and 3/6 with
+# --no-maglev, at about 2.3x the tsc time; --predictable alone failed 4/4 retries per job
+# in run 46582933510. It only slows the retries, never the first attempt.
+printf '#!/bin/sh\nexec "$(dirname "$0")/node-real" --predictable --max-opt=0 "$@"\n' > "$pred/bin/node"
 chmod +x "$pred/bin/node"
 export PREDICTABLE_SHIM=$pred/bin BUILT_LIST=$logs/built-workspaces RETRIES=3
 install() { CXXFLAGS=-DLEVELDB_ATOMIC_PRESENT /usr/bin/time -v yarn 2>&1 | tee -a "$logs/install.log" | tail -3; }
