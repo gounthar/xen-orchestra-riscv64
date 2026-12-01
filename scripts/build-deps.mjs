@@ -6,9 +6,8 @@
 // BUILT_LIST: file of workspaces already built by an earlier step; they are
 // skipped (rebuilding runs their clean script and breaks dependants) and
 // every success is appended to it.
-// PREDICTABLE_SHIM: directory holding a `node` wrapper that adds
-// --predictable --max-opt=0. A failed build is retried once with it first on PATH, to
-// tell a V8 crash on riscv64 apart from a real build error.
+// RETRIES: how many times a failed build is run again (default 0). On riscv64
+// hardware Node corrupts its heap now and then, so a crash is not a build error.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,9 +16,8 @@ const builtList = process.env.BUILT_LIST
 const built = new Set(
   builtList !== undefined && existsSync(builtList) ? readFileSync(builtList, 'utf8').split('\n').filter(Boolean) : []
 )
-const shim = process.env.PREDICTABLE_SHIM
-const build = (location, env = process.env) =>
-  spawnSync('yarn', ['--cwd', location, 'run', 'build'], { stdio: 'inherit', env }).status
+const build = location =>
+  spawnSync('yarn', ['--cwd', location, 'run', 'build'], { stdio: 'inherit' }).status
 
 const raw = execFileSync('yarn', ['--silent', 'workspaces', 'info', '--json'], { encoding: 'utf8' })
 const info = JSON.parse(raw.slice(raw.indexOf('{')))
@@ -47,13 +45,11 @@ for (const name of order) {
   const start = Date.now()
   let status = build(location)
   let how = ''
-  // RETRIES: attempts under the retry shim after a failure (default 1). On riscv64 the
-  // failures are Node heap corruption, not build errors, and the outputs are verified
-  // against a QEMU build afterwards, so retrying is safe.
-  const retries = Number(process.env.RETRIES ?? 1)
-  for (let i = 1; status !== 0 && shim !== undefined && i <= retries; i++) {
-    status = build(location, { ...process.env, PATH: `${shim}:${process.env.PATH}` })
-    how = status === 0 ? ` [only with the retry shim, attempt ${i}]` : ` [also with the retry shim x${i}]`
+  // The outputs are compared with a QEMU build afterwards, so retrying is safe.
+  const retries = Number(process.env.RETRIES ?? 0)
+  for (let i = 1; status !== 0 && i <= retries; i++) {
+    status = build(location)
+    how = status === 0 ? ` [ok on retry ${i}]` : ` [failed ${i} retries]`
   }
   const secs = Math.round((Date.now() - start) / 1000)
   console.log(`BUILD ${status === 0 ? 'ok  ' : 'FAIL'} ${name} (${secs}s)${how}`)
