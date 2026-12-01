@@ -23,7 +23,7 @@ hand (upstream's 6.10.0 commit says `9.10.0`):
 |---|---|---|
 | rolldown and lightningcss napi bindings | x86, cross-compiled at the lockfile's versions | npm ships no riscv64 binaries for them |
 | full build: xo-server, xo-web (XO 5), XO 6 | x86 runner, riscv64 container under QEMU user-mode | reference build; xo-web only builds here |
-| xo-server and XO 6 again | native riscv64 ([RISE](https://riseproject.dev) runner `ubuntu-24.04-riscv`) | real-hardware build |
+| xo-server and XO 6 again | native riscv64: a self-hosted BPI-F3 (SpaceMiT K1), or the [RISE](https://riseproject.dev) runner `ubuntu-24.04-riscv` as fallback | real-hardware build |
 | check | native runner | every output file must be byte-identical to the QEMU build, or nothing is released |
 | package, release, prune | native runner | complete tree, sha256, releases older than 90 days deleted |
 
@@ -35,6 +35,11 @@ always completed, and the outputs are reproducible, so the QEMU build is the ref
 Riscv64-specific build settings: `CXXFLAGS=-DLEVELDB_ATOMIC_PRESENT` (leveldb 1.20 in leveldown has
 no riscv64 AtomicPointer), `libfuse-dev` for fuse-native, and up to eight plain
 retries for builds that hit V8 crashes (V8 flags and other Node lines did not help).
+
+The native job moved from the RISE runner to a BPI-F3 because Node crashes far more often on the
+RISE machines: tsc on xo-server-openmetrics failed 12 of 12 times there and passed 12 of 12 on the
+F3, same Node and XO commit. To go back, run the workflow with `native-runner: rise`, or set the
+repository variable `NATIVE_RUNNER=rise` so scheduled runs use it too.
 
 ## Known issue: Node.js on riscv64 hardware
 
