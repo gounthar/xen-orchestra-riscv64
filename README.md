@@ -22,8 +22,8 @@ hand (upstream's 6.10.0 commit says `9.10.0`):
 | step | where | why |
 |---|---|---|
 | rolldown and lightningcss napi bindings | x86, cross-compiled at the lockfile's versions | npm ships no riscv64 binaries for them |
-| full build: xo-server, xo-web (XO 5), XO 6 | x86 runner, riscv64 container under QEMU user-mode | reference build; xo-web only builds here |
-| xo-server and XO 6 again | native riscv64: a self-hosted BPI-F3 (SpaceMiT K1), or the [RISE](https://riseproject.dev) runner `ubuntu-24.04-riscv` as fallback | real-hardware build |
+| full build: xo-server, xo-web (XO 5), XO 6 | x86 runner, riscv64 container under QEMU user-mode | reference build |
+| xo-server, XO 5 and XO 6 again | native riscv64: a self-hosted BPI-F3 (SpaceMiT K1), or the [RISE](https://riseproject.dev) runner `ubuntu-24.04-riscv` as fallback (XO 5 is then taken from the QEMU build) | real-hardware build |
 | check | native runner | every output file must be byte-identical to the QEMU build, or nothing is released |
 | package, release, prune | native runner | complete tree, sha256, releases older than 90 days deleted |
 
