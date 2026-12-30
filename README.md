@@ -33,8 +33,8 @@ nonsense errors, and nothing guarantees a build that finishes is correct. The sa
 always completed, and the outputs are reproducible, so the QEMU build is the reference.
 
 Riscv64-specific build settings: `CXXFLAGS=-DLEVELDB_ATOMIC_PRESENT` (leveldb 1.20 in leveldown has
-no riscv64 AtomicPointer), `libfuse-dev` for fuse-native, and up to eight plain
-retries for builds that hit V8 crashes (V8 flags and other Node lines did not help).
+no riscv64 AtomicPointer), `libfuse-dev` for fuse-native, `node --no-parallel-scavenge`
+([scripts/wrap-node.sh](scripts/wrap-node.sh)), and up to eight retries for builds that still hit V8 crashes.
 
 If the native job still fails, it keeps every workspace that did build and matches the QEMU build
 (artifact `native-partial`, 7 days). "Re-run failed jobs" restores those and builds only the rest, so
@@ -42,8 +42,9 @@ retries add up across attempts. The full comparison with the QEMU build still ru
 
 The native job moved from the RISE runner to a BPI-F3 because Node crashes far more often on the
 RISE machines: tsc on xo-server-openmetrics failed 12 of 12 times there and passed 12 of 12 on the
-F3, same Node and XO commit. To go back, run the workflow with `native-runner: rise`, or set the
-repository variable `NATIVE_RUNNER=rise` so scheduled runs use it too.
+F3, same Node and XO commit. With `--no-parallel-scavenge` the RISE runner passed 12 of 12 too
+(run 52791610464), and a full 6.12.0 build passed there with no crash (run 52821722896, not published). To go
+back, run the workflow with `native-runner: rise`, or set the repository variable `NATIVE_RUNNER=rise` so scheduled runs use it too.
 
 ## Known issue: Node.js on riscv64 hardware
 
