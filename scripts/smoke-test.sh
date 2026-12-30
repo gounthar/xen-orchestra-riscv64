@@ -10,6 +10,10 @@ tarball=$(realpath "$1"); work=$(mktemp -d); cd "$work"
 zstd -dc "$tarball" | tar -xf -
 root=$(realpath -- */)
 bad=$(find "$root" -xtype l | wc -l); echo "broken symlinks: $bad"; [ "$bad" = 0 ]
+# Users run plain node, so the test must too: undo wrap-node.sh for this script and its children.
+real=$(dirname "$(command -v node)")/node-real
+if [ -x "$real" ]; then mkdir "$work.bin"; ln -s "$real" "$work.bin/node"; PATH=$work.bin:$PATH; fi
+echo "smoke test runs $(node -p process.execPath) $(node -v)"
 redis-cli ping >/dev/null 2>&1 || redis-server --daemonize yes --port 6379
 
 attempt() { # attempt <n>; returns 0 if both UIs are served after login
