@@ -23,7 +23,13 @@ export BUILT_LIST=$logs/built-workspaces RETRIES=8
 # Check it the way the builds start node: through a yarn script (see wrap-node.sh).
 probe=$(mktemp -d)
 echo '{"name":"probe","version":"1.0.0","license":"MIT","scripts":{"flags":"node -p process.execArgv[0]"}}' > "$probe/package.json"
-flags=$(yarn --silent --cwd "$probe" run flags); rm -r "$probe"
+# Yarn can crash here like anywhere else, so an empty answer is asked again.
+flags=''
+for _ in 1 2 3; do
+  flags=$(yarn --silent --cwd "$probe" run flags) || flags=''
+  [ -z "$flags" ] || break
+done
+rm -r "$probe"
 [ "$flags" = --no-parallel-scavenge ] || { echo "node started by yarn runs without --no-parallel-scavenge (got: $flags)"; exit 1; }
 echo "node started by yarn runs with $flags"
 install() { CXXFLAGS=-DLEVELDB_ATOMIC_PRESENT /usr/bin/time -v yarn 2>&1 | tee -a "$logs/install.log" | tail -3; }
