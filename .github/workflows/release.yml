@@ -203,6 +203,9 @@ jobs:
           cd "$RUNNER_TEMP"
           NODE_VERSION=v22.23.3 NODE_DIR="$GITHUB_WORKSPACE/node" "$GITHUB_WORKSPACE/ci/scripts/node-riscv64.sh"
           echo "$GITHUB_WORKSPACE/node/bin" >> "$GITHUB_PATH"
+      # Both runners: the crashes hit the RISE machines too (see wrap-node.sh).
+      - name: Run node with --no-parallel-scavenge
+        run: ci/scripts/wrap-node.sh "$(dirname "$(dirname "$(command -v node)")")"
       - name: System packages and yarn
         run: |
           sudo apt-get update -qq
@@ -259,7 +262,7 @@ jobs:
           Xen Orchestra $VERSION built for linux/riscv64 by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY
           Upstream source: https://github.com/vatesfr/xen-orchestra/tree/$SHA
           Build run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
-          Node used: $(node -v) (runtime needs Node >= 22.23 on riscv64)
+          Node used: $(node -v) $(node -p 'process.execArgv[0]') (runtime needs Node >= 22.23 on riscv64)
           xo-server, XO 6: native riscv64 ($host), byte-identical to a QEMU build. xo-web (XO 5): QEMU.
           INFO
           # a plain rename: tar --transform also rewrote the relative targets of the

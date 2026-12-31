@@ -10,13 +10,27 @@
 set -euo pipefail
 bindings=$(realpath "$1"); logs=$(realpath -m "$2"); ref=$(realpath "$3"); partial=${4:-}; mkdir -p "$logs"
 ci=$(dirname "$(realpath "$0")")
-# A failed build is retried with plain node, up to RETRIES times. Flags did not help on the
+# node is a wrapper that adds --no-parallel-scavenge (wrap-node.sh), which stopped the
+# crashes in tests on the BPI-F3 and on the RISE runner. A failed build is still retried, up
+# to RETRIES times: the flag is not a proven fix. Other flags did not help on the
 # RISE runner: --predictable alone failed 4/4 retries per job (run 46582933510), and with
 # --max-opt=0 added 8 of 10 retries still crashed (run 46657528987). Other Node lines were
 # no better (run 46684535201: tsc on rest-api failed 2/5 on 22.23.3, 4/5 on 20.20.2, and
 # 24.22.3 and 26.0.0 segfaulted every time). A crash is luck, and the QEMU comparison
 # below catches a build that finished wrong, so retrying is safe.
 export BUILT_LIST=$logs/built-workspaces RETRIES=8
+# Check it the way the builds start node: through a yarn script (see wrap-node.sh).
+probe=$(mktemp -d)
+echo '{"name":"probe","version":"1.0.0","license":"MIT","scripts":{"flags":"node -p process.execArgv[0]"}}' > "$probe/package.json"
+# Yarn can crash here like anywhere else, so an empty answer is asked again.
+flags=''
+for _ in 1 2 3; do
+  flags=$(yarn --silent --cwd "$probe" run flags) || flags=''
+  [ -z "$flags" ] || break
+done
+rm -r "$probe"
+[ "$flags" = --no-parallel-scavenge ] || { echo "node started by yarn runs without --no-parallel-scavenge (got: $flags)"; exit 1; }
+echo "node started by yarn runs with $flags"
 install() { CXXFLAGS=-DLEVELDB_ATOMIC_PRESENT /usr/bin/time -v yarn 2>&1 | tee -a "$logs/install.log" | tail -3; }
 # yarn itself has hit the heap corruption (run 36277817399: "Cannot create property 'onDone'
 # on number '48'"), so a failed install is retried.
