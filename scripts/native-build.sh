@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # On a native riscv64 runner (RISE ubuntu-24.04-riscv), from the XO checkout: install, build
-# xo-server, xo-lib (the one workspace dependency of xo-web, which only builds under QEMU) and
-# XO 6 (vite only: its vue-tsc type-check runs in the QEMU build and emits no
-# files), then require the outputs to match the QEMU build byte for byte. Node on riscv64 has
+# xo-server, xo-lib, xo-web (XO 5) if NATIVE_XO5=true, and XO 6 (vite only: its vue-tsc
+# type-check runs in the QEMU build and emits no files), then require the outputs to match the
+# QEMU build byte for byte. Without NATIVE_XO5, the caller puts the QEMU build of xo-web in
+# packages/xo-web/dist first. Node on riscv64 has
 # a heap-corruption bug on real hardware, so a native build that finishes is not trusted on
 # its own. Failed builds are simply retried (see below), and partial.sh keeps what a failed
 # job did build for the next attempt.
@@ -42,7 +43,8 @@ install || install || { echo "install failed twice, last try"; install; }
 # A failed dependency no longer stops the job before XO 6: whatever builds is kept for the
 # next attempt, so each attempt gets as far as it can.
 deps=0
-/usr/bin/time -v node "$ci/build-deps.mjs" xo-server @vates/fuse-vhd xo-lib $("$ci/plugins.sh") 2>&1 | tee "$logs/server.log" | grep '^BUILD\|Elapsed' || deps=$?
+xo5=(); [ "${NATIVE_XO5:-false}" != true ] || xo5=(xo-web)
+/usr/bin/time -v node "$ci/build-deps.mjs" xo-server @vates/fuse-vhd xo-lib "${xo5[@]}" $("$ci/plugins.sh") 2>&1 | tee "$logs/server.log" | grep '^BUILD\|Elapsed' || deps=$?
 xo6() { ( cd @xen-orchestra/web && /usr/bin/time -v yarn run build-only ) 2>&1 | tee -a "$logs/xo6.log" | tail -3; }
 if grep -qx '@xen-orchestra/web' "$BUILT_LIST" 2>/dev/null; then
   echo "XO 6 kept from an earlier attempt"

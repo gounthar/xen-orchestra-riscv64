@@ -8,8 +8,8 @@ name: riscv64 release
 # Hybrid build:
 #   bindings  x86: cross-compile rolldown and lightningcss riscv64 napi bindings (npm ships none)
 #   qemu      x86 + QEMU user-mode: full build (xo-server, xo-web, XO 6) and a hash manifest.
-#             xo-web crashes V8 on native riscv64 hardware, so XO 5 comes from here.
-#   native    riscv64 hardware: xo-server and XO 6 again; must match the QEMU manifest
+#             The reference for everything the native job builds.
+#   native    riscv64 hardware: xo-server, XO 5 and XO 6 again; must match the QEMU manifest
 #             byte for byte (Node's riscv64 heap corruption can fail silently); then
 #             assemble, package and smoke-test, with a read-only token.
 #   publish   x86, contents: write: release the tarball native built, and delete
@@ -17,6 +17,7 @@ name: riscv64 release
 #             Runs on a self-hosted BPI-F3 (label xo-native) by default. The RISE runner
 #             (ubuntu-24.04-riscv) is the fallback: native-runner=rise on a manual run,
 #             or the repository variable NATIVE_RUNNER=rise for scheduled runs too.
+#             XO 5 was not tried there with the flag, so it is taken from the QEMU build.
 on:
   schedule:
     - cron: '17 5 * * *'
@@ -228,15 +229,19 @@ jobs:
         with:
           name: native-partial
           path: partial
-      - name: Build xo-server and XO 6 natively, check against the QEMU build
-        working-directory: src
-        run: |
-          ../ci/scripts/patch-source.sh
-          ../ci/scripts/native-build.sh ../bindings ../logs ../qemu-manifest/qemu.sha256 ../partial
-      - uses: actions/download-artifact@v8.0.1
+      # Before the build, so that the manifest covers it. The F3 builds its own.
+      - if: env.ON_RISE == 'true'
+        uses: actions/download-artifact@v8.0.1
         with:
           name: xo5-dist
           path: src/packages/xo-web/dist
+      - name: Build natively, check against the QEMU build
+        working-directory: src
+        env:
+          NATIVE_XO5: ${{ env.ON_RISE != 'true' }}
+        run: |
+          ../ci/scripts/patch-source.sh
+          ../ci/scripts/native-build.sh ../bindings ../logs ../qemu-manifest/qemu.sha256 ../partial
       - name: Check the assembled tree
         working-directory: src
         run: |
@@ -257,13 +262,17 @@ jobs:
       - name: Package
         run: |
           name=xen-orchestra-$VERSION-linux-riscv64
-          if [ "$ON_RISE" = true ]; then host="RISE runner"; else host="self-hosted BPI-F3"; fi
+          if [ "$ON_RISE" = true ]; then
+            built="xo-server, XO 6: native riscv64 (RISE runner), byte-identical to a QEMU build. xo-web (XO 5): QEMU."
+          else
+            built="xo-server, XO 5, XO 6: native riscv64 (self-hosted BPI-F3), byte-identical to a QEMU build."
+          fi
           cat > src/RISCV64-BUILD.txt <<INFO
           Xen Orchestra $VERSION built for linux/riscv64 by $GITHUB_SERVER_URL/$GITHUB_REPOSITORY
           Upstream source: https://github.com/vatesfr/xen-orchestra/tree/$SHA
           Build run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
           Node used: $(node -v) $(node -p 'process.execArgv[0]') (runtime needs Node >= 22.23 on riscv64)
-          xo-server, XO 6: native riscv64 ($host), byte-identical to a QEMU build. xo-web (XO 5): QEMU.
+          $built
           INFO
           # a plain rename: tar --transform also rewrote the relative targets of the
           # workspace symlinks in node_modules, which broke riscv64-v6.8.2's first upload
